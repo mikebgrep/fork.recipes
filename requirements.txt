@@ -16,4 +16,4 @@ requests==2.33.0
 responses==0.25.3
 sqlparse==0.6.0
 urllib3==2.8.0
-uWSGI==2.0.28
+uWSGI==2.0.31
