@@ -4,6 +4,8 @@ Django settings for backend project.
 
 import os
 from pathlib import Path
+from urllib.parse import urlparse
+
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -17,7 +19,20 @@ SERVICE_BASE_URL = os.getenv('SERVICE_BASE_URL')
 DEBUG = False
 X_FRAME_OPTIONS = 'SAMEORIGIN'
 LOGIN_URL = '/login/'
-ALLOWED_HOSTS = ['*']
+PUBLIC_BASE_URL = os.getenv('PUBLIC_BASE_URL', '').strip().rstrip('/')
+
+_env_allowed_hosts = os.getenv('DJANGO_ALLOWED_HOSTS', '').strip()
+if _env_allowed_hosts:
+    ALLOWED_HOSTS = [host.strip() for host in _env_allowed_hosts.split(',') if host.strip()]
+else:
+    _cors_hosts = [
+        urlparse(url.strip()).hostname
+        for url in os.getenv('CORS_ALLOWED_HOSTS', '').split(',')
+        if url.strip()
+    ]
+    ALLOWED_HOSTS = list(dict.fromkeys(
+        [host for host in _cors_hosts if host] + ['localhost', '127.0.0.1']
+    ))
 
 # Application definition
 INSTALLED_APPS = [

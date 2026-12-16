@@ -1,4 +1,5 @@
 import datetime
+from urllib.parse import urlsplit
 
 from django.contrib import messages
 from django.contrib.auth import login, logout
@@ -6,6 +7,9 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.http import JsonResponse, HttpResponseNotFound
 from django.shortcuts import render, redirect
+from django.urls import reverse
+
+from django.conf import settings
 
 from fork_recipes.ws import api_request
 from . import models
@@ -54,7 +58,12 @@ def forgot_password(request):
             return render(request, 'recipes/forgot_password.html')
 
         email = request.POST.get("email")
-        host = request.build_absolute_uri()
+        public_base_url = getattr(settings, 'PUBLIC_BASE_URL', '').strip()
+        public_url = urlsplit(public_base_url)
+        if public_base_url and public_url.scheme in ('http', 'https') and public_url.netloc:
+            host = f"{public_base_url}{reverse('recipes:forgot_password')}"
+        else:
+            host = request.build_absolute_uri(reverse('recipes:forgot_password'))
         data = {
             "email": email
         }

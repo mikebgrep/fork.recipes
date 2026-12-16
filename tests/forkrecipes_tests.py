@@ -1,13 +1,16 @@
 import random
 from datetime import timedelta
 from http.client import responses
+from types import SimpleNamespace
 
 import pytest
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.messages import get_messages
 from django.urls import reverse
 from django.utils import timezone
+from django.test import override_settings
 from dotenv import load_dotenv
+from recipes import views as recipes_views
 from recipes.models import User
 from recipes.views import change_password_after_reset
 from fork_recipes.ws import api_request
@@ -92,6 +95,67 @@ def test_forgot_password_view_user_reset_password(client):
     print(response.context)
     assert b'Reset Password Email Send' in response.content
     assert 'recipes/forgot_password_send.html' in [x.name for x in response.templates]
+
+
+@responses.activate
+@override_settings(
+    PUBLIC_BASE_URL="https://recipes.example",
+    ALLOWED_HOSTS=["recipes.example"],
+    SECRET_KEY="test-secret-key",
+    EMAIL_HOST="smtp.example",
+    EMAIL_PORT="587",
+    EMAIL_USE_TLS=True,
+    EMAIL_HOST_USER="user@example.com",
+    EMAIL_HOST_PASSWORD="secret",
+)
+def test_forgot_password_uses_public_base_url_for_reset_link(client, monkeypatch):
+    json_request = json_data_responses['requests']['authentication']['password_reset_json']
+    monkeypatch.setattr(
+        recipes_views.email_util,
+        "check_smtp_configuration",
+        lambda: (True, "SMTP is configured"),
+    )
+    monkeypatch.setattr(
+        recipes_views.api_request,
+        "request_forgot_password_token",
+        lambda data: SimpleNamespace(token="test-reset-token"),
+    )
+    sent_links = []
+    monkeypatch.setattr(
+        recipes_views.email_util,
+        "send_reset_password_link",
+        lambda host, email, token: sent_links.append((host, email, token)),
+    )
+
+    response = client.post(
+        reverse("recipes:forgot_password"),
+        data=json_request,
+        HTTP_HOST="recipes.example",
+    )
+
+    assert response.status_code == 200
+    assert sent_links
+    assert sent_links[0][0] == "https://recipes.example/forgot-password/"
+
+
+@responses.activate
+@override_settings(ALLOWED_HOSTS=["allowed.example"], PUBLIC_BASE_URL="")
+def test_forgot_password_rejects_untrusted_host_header(client, monkeypatch):
+    mock_forgot_password_success()
+    json_request = json_data_responses['requests']['authentication']['password_reset_json']
+    monkeypatch.setattr(
+        recipes_views.email_util,
+        "send_reset_password_link",
+        lambda host, email, token: pytest.fail("reset email was sent for an untrusted host"),
+    )
+
+    response = client.post(
+        reverse("recipes:forgot_password"),
+        data=json_request,
+        HTTP_HOST="attacker.example",
+    )
+
+    assert response.status_code == 400
 
 
 @pytest.mark.django_db
